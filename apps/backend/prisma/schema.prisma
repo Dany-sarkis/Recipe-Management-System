@@ -1,0 +1,234 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== AUTH & USERS ====================
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  displayName  String
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  recipes        Recipe[]
+  collections    Collection[]
+  comments       Comment[]
+  ratings        Rating[]
+  sentShares     SharedRecipe[] @relation("sender")
+  receivedShares SharedRecipe[] @relation("receiver")
+  refreshTokens  RefreshToken[]
+  recipeTags     RecipeTag[]
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ==================== RECIPES ====================
+
+model Recipe {
+  id               String       @id @default(cuid())
+  title            String
+  description      String?
+  servings         Int          @default(4)
+  prepTimeMinutes  Int?
+  cookTimeMinutes  Int?
+  totalTimeMinutes Int?
+  difficulty       Difficulty   @default(MEDIUM)
+  cuisineType      String?
+  imageUrl         String?
+  sourceUrl        String?
+  isPublic         Boolean      @default(false)
+  status           RecipeStatus @default(DRAFT)
+
+  authorId String
+  author   User   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  ingredients RecipeIngredient[]
+  steps       RecipeStep[]
+  tags        RecipeTag[]
+  comments    Comment[]
+  ratings     Rating[]
+  collections CollectionRecipe[]
+  sharedWith  SharedRecipe[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([authorId])
+  @@index([cuisineType])
+  @@index([status])
+  @@index([isPublic])
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum RecipeStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model RecipeIngredient {
+  id       String  @id @default(cuid())
+  name     String
+  quantity Float?
+  unit     String?
+  group    String?
+  order    Int     @default(0)
+  notes    String?
+
+  recipeId String
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId])
+  @@index([name])
+}
+
+model RecipeStep {
+  id           String  @id @default(cuid())
+  stepNumber   Int
+  instruction  String
+  imageUrl     String?
+  timerMinutes Int?
+
+  recipeId String
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@index([recipeId])
+}
+
+// ==================== TAGS ====================
+
+model Tag {
+  id      String    @id @default(cuid())
+  name    String    @unique
+  type    TagType   @default(CUSTOM)
+  recipes RecipeTag[]
+}
+
+enum TagType {
+  STATUS
+  DIETARY
+  MEAL_TYPE
+  CUSTOM
+}
+
+model RecipeTag {
+  id       String  @id @default(cuid())
+  recipeId String
+  tagId    String
+  userId   String?
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([recipeId, tagId, userId])
+  @@index([recipeId])
+  @@index([tagId])
+  @@index([userId])
+}
+
+// ==================== COLLECTIONS ====================
+
+model Collection {
+  id          String             @id @default(cuid())
+  name        String
+  description String?
+  isPublic    Boolean            @default(false)
+  userId      String
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recipes     CollectionRecipe[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  @@index([userId])
+}
+
+model CollectionRecipe {
+  collectionId String
+  recipeId     String
+  order        Int      @default(0)
+  addedAt      DateTime @default(now())
+
+  collection Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  recipe     Recipe     @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, recipeId])
+}
+
+// ==================== SHARING ====================
+
+model SharedRecipe {
+  id         String          @id @default(cuid())
+  recipeId   String
+  senderId   String
+  receiverId String
+  permission SharePermission @default(VIEW)
+  message    String?
+
+  recipe   Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  sender   User   @relation("sender", fields: [senderId], references: [id])
+  receiver User   @relation("receiver", fields: [receiverId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@unique([recipeId, senderId, receiverId])
+}
+
+enum SharePermission {
+  VIEW
+  EDIT
+  ADMIN
+}
+
+// ==================== SOCIAL ====================
+
+model Comment {
+  id       String @id @default(cuid())
+  content  String
+  recipeId String
+  userId   String
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([recipeId])
+}
+
+model Rating {
+  id       String @id @default(cuid())
+  value    Int
+  recipeId String
+  userId   String
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([recipeId, userId])
+}
